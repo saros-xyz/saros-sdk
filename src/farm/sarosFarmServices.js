@@ -1,4 +1,4 @@
-/* eslint-disable no-undef */
+import { Buffer } from 'buffer'
 import { PublicKey, Transaction } from '@solana/web3.js';
 import { SolanaService } from '../SolanaService';
 import { TokenProgramService } from '../TokenProgramService';

@@ -1,4 +1,4 @@
-/* eslint-disable no-undef */
+import { Buffer } from 'buffer'
 import { HashService } from './hashService'
 
 export class BorshService {

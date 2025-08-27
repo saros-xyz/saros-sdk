@@ -1,4 +1,4 @@
-/* eslint-disable no-undef */
+import { Buffer } from 'buffer'
 import { SHA256 } from 'crypto-js'
 
 export class HashService {

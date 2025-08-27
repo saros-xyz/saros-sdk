@@ -1,4 +1,4 @@
-/* eslint-disable no-undef */
+import { Buffer } from 'buffer'
 import * as borsh from '@project-serum/borsh'
 import { BorshService } from '../common/borshService'
 import * as BufferLayout from 'buffer-layout'

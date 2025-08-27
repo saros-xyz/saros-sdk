@@ -1,5 +1,4 @@
 /* eslint-disable prefer-promise-reject-errors */
-/* eslint-disable no-undef */
 import { PublicKey, Transaction, Connection } from '@solana/web3.js';
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -12,7 +11,7 @@ import { get } from 'lodash';
 import { TOKEN_PROGRAM_ID } from '../constants';
 import { sleep } from '../functions';
 
-const bs58 = require('bs58');
+import bs58 from 'bs58';
 
 const txsFail = 'txsFail';
 export const messFail = [
