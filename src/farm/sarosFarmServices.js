@@ -3,6 +3,7 @@ import { PublicKey, Transaction } from '@solana/web3.js';
 import { SolanaService } from '../SolanaService';
 import { TokenProgramService } from '../TokenProgramService';
 import { SarosFarmInstructionService } from './sarosFarmServiceIntructions';
+import { getPriorityFeeEstimate, getOptimalComputeUnits } from '../common/priorityFees';
 import { BLOCKS_PER_YEAR, getPriceBaseId } from '../functions';
 import { getPoolInfo } from '../swap/sarosSwapServices';
 import { genConnectionSolana } from '../common';
@@ -91,6 +92,17 @@ export class SarosFarmService {
         })
       );
 
+      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
 
       return tx;
@@ -219,6 +231,17 @@ export class SarosFarmService {
         );
       }
 
+      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
 
       return `Your transaction hash: ${tx}`;
@@ -322,6 +345,18 @@ export class SarosFarmService {
         );
 
       transaction.add(claimRewardInstruction);
+
+      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
 
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
       console.log(`Your transaction hash: ${tx}`);
