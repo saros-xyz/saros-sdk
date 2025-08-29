@@ -68,60 +68,41 @@ const USDC_TOKEN = {
   mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   symbol: 'usdc',
   name: 'USD Coin',
-  icon: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
+  icon: 'https://assets.coingecko.com/coins/images/6319/standard/usdc.png?1696506694',
   decimals: '6',
   addressSPL: 'FXRiEosEvHnpc3XZY1NS7an2PB1SunnYW1f5zppYhXb3',
 };
 
-const C98_TOKEN = {
-  id: 'coin98',
-  mintAddress: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-  symbol: 'C98',
-  name: 'Coin98',
-  icon: 'https://coin98.s3.ap-southeast-1.amazonaws.com/Coin/c98-512.svg',
+const SAROS_TOKEN = {
+  id: 'saros',
+  mintAddress: 'SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL',
+  symbol: 'SAROS',
+  name: 'SAROS',
+  icon: 'https://assets.coingecko.com/markets/images/861/large/saros.png?1754059184',
   decimals: '6',
   addressSPL: 'EKCdCBjfQ6t5FBfDC2zvmr27PgfVVZU37C8LUE4UenKb',
 };
 
 const poolParams = {
-  address: '2wUvdZA8ZsY714Y5wUL9fkFmupJGGwzui2N74zqJWgty',
+  address: '7EFmig3Jb9j1kJ7ppaUs5iY8P5pBnRdQXUR4q9vSCY37',
   tokens: {
-    C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9: {
-      ...C98_TOKEN,
+    SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL: {
+      ...SAROS_TOKEN,
     },
     EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: {
       ...USDC_TOKEN,
     },
   },
   tokenIds: [
-    'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
+    'SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL',
     'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   ],
 };
 
-const farmParam = {
-  lpAddress: 'HVUeNVH93PAFwJ67ENJwPWFU9cWcM57HEAmkFLFTcZkj',
-  poolAddress: 'FW9hgAiUsFYpqjHaGCGw4nAvejz4tAp9qU7kFpYr1fQZ',
-  poolLpAddress: '2wUvdZA8ZsY714Y5wUL9fkFmupJGGwzui2N74zqJWgty',
-  rewards: [
-    {
-      address: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-      poolRewardAddress: 'AC3FyChJwuU7EY9h4BqzjcN8CtGD7YRrAbeRdjcqe1AW',
-      rewardPerBlock: 6600000,
-      rewardTokenAccount: 'F6aHSR3ChwCXD67wrX2ZBHMkmmU9Gfm9QQmiTBrKvsmJ',
-      id: 'coin98'
-    },
-  ],
-  token0: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-  token1: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  token0Id: 'coin98',
-  token1Id: 'usd-coin'
-};
-
 const onSwap = async () => {
-  const fromTokenAccount = C98_TOKEN.addressSPL;
+  const fromTokenAccount = SAROS_TOKEN.addressSPL;
   const toTokenAccount = USDC_TOKEN.addressSPL;
-  const fromMint = C98_TOKEN.mintAddress;
+  const fromMint = SAROS_TOKEN.mintAddress;
   const toMint = USDC_TOKEN.mintAddress;
   const fromAmount = 1;
   // getSwapAmountSaros to calculate output pool saros
@@ -156,11 +137,49 @@ const onSwap = async () => {
   return `Your transaction hash ${result.hash}`;
 };
 
+const onSwapExactOut = async () => {
+  const fromTokenAccount = SAROS_TOKEN.addressSPL;
+  const toTokenAccount = USDC_TOKEN.addressSPL;
+  const fromMint = SAROS_TOKEN.mintAddress;
+  const toMint = USDC_TOKEN.mintAddress;
+  const toAmount = 1;
+  // getSwapExactOutSaros to calculate input pool saros
+  const estSwap = await getSwapExactOutSaros(
+    connection,
+    fromMint,
+    toMint,
+    toAmount,
+    SLIPPAGE,
+    poolParams
+  );
+
+  const { amountInWithSlippage } = estSwap;
+  const result = await swapSaros(
+    connection,
+    fromTokenAccount.toString(),
+    toTokenAccount.toString(),
+    parseFloat(amountInWithSlippage),
+    parseFloat(toAmount),
+    null,
+    new PublicKey(poolParams.address),
+    SAROS_SWAP_PROGRAM_ADDRESS_V1,
+    accountSol,
+    fromMint,
+    toMint
+  );
+
+  const { isError } = result;
+  if (isError) {
+    return console.log(`${result.mess}`);
+  }
+  return `Your transaction hash ${result.hash}`;
+};
+
 const onCreatePool = async () => {
   const token0Mint = USDC_TOKEN.mintAddress;
-  const token1Mint = C98_TOKEN.mintAddress;
+  const token1Mint = SAROS_TOKEN.mintAddress;
   const token0Account = USDC_TOKEN.addressSPL;
-  const token1Account = C98_TOKEN.addressSPL;
+  const token1Account = SAROS_TOKEN.addressSPL;
 
   const isStableCoin =
     (token0Mint === mintAddressUsdt && token1Mint === mintAddressUsdc) ||
@@ -169,7 +188,7 @@ const onCreatePool = async () => {
   const curveType = isStableCoin ? 1 : 0;
   const curveParameter = isStableCoin ? 1 : 0;
   const convertFromAmount = convertBalanceToWei(1, USDC_TOKEN.decimals);
-  const convertToAmount = convertBalanceToWei(1, C98_TOKEN.decimals);
+  const convertToAmount = convertBalanceToWei(1, SAROS_TOKEN.decimals);
 
   const response = await createPool(
     connection,
@@ -202,9 +221,9 @@ const onAddLiqPool = async () => {
     new PublicKey(poolParams.address)
   );
 
-  const token0Mint = C98_TOKEN.mintAddress;
+  const token0Mint = SAROS_TOKEN.mintAddress;
   const token1Mint = USDC_TOKEN.mintAddress;
-  const token0Account = C98_TOKEN.addressSPL;
+  const token0Account = SAROS_TOKEN.addressSPL;
   const token1Account = USDC_TOKEN.addressSPL;
   const newPoolLpMintInfo = await getTokenMintInfo(
     connection,
@@ -269,9 +288,9 @@ const onRemoveLiqPool = async () => {
     newPoolToken0AccountInfo.amount.toNumber();
 
   const infoLpUser = await getInfoTokenByMint(lpTokenMint, accountSol);
-  const token0Mint = C98_TOKEN.mintAddress;
+  const token0Mint = SAROS_TOKEN.mintAddress;
   const token1Mint = USDC_TOKEN.mintAddress;
-  const token0Account = C98_TOKEN.addressSPL;
+  const token0Account = SAROS_TOKEN.addressSPL;
   const token1Account = USDC_TOKEN.addressSPL;
   const result = await withdrawAllTokenTypes(
     connection,
@@ -296,67 +315,6 @@ const onRemoveLiqPool = async () => {
   return `Your transaction hash ${result.hash}`;
 };
 
-// Query all Farm on Saros
-const getListFarmSaros = async () => {
-  try {
-    const response = await SarosFarmService.getListPool({page: 1, size: 2})
-    return response
-  } catch(err) {
-    return []
-  }
-}
 
-// Query all Staking on Saros
-const getListStakeSaros = async () => {
-  try {
-    const response = await SarosStakeServices.getListPool({page: 1, size: 2})
-    return response
-  } catch(err) {
-    return []
-  }
-}
-
-// Stake balance into pool on Saros
-const onStakePool = async () => {
-  const hash = await SarosFarmService.stakePool(
-    connection,
-    payerAccount,
-    new PublicKey(farmList.poolAddress),
-    new BN(100),
-    SAROS_FARM_ADDRESS,
-    farmList.rewards,
-    new PublicKey(farmList.lpAddress)
-  );
-  return `Your transaction hash: ${hash}`;
-};
-
-const onUnStakePool = async () => {
-  const hash = await SarosFarmService.unStakePool(
-    connection,
-    payerAccount,
-    new PublicKey(farmList.poolAddress),
-    new PublicKey(farmList.lpAddress)
-    new BN(100),
-    SAROS_FARM_ADDRESS,
-    farmList.rewards,
-    false // Set to true if want to unstake full balance
-  );
-  return `Your transaction hash: ${hash}`;
-};
-
-const onClaimReward = async () => {
-  const poolRewardAddress = farmList.rewards[0].poolRewardAddress
-  const mintAddress = farmList.rewards[0].address
-
-  const hash = await SarosFarmService.claimReward(
-    connection,
-    payerAccount,
-    new PublicKey(poolRewardAddress),
-    new PublicKey(SAROS_FARM_ADDRESS),
-    new PublicKey(mintAddress)
-  )
-  return `Your transaction hash: ${hash}`;
-
-}
 
 ```
