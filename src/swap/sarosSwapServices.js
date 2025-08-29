@@ -897,3 +897,113 @@ export const getSwapAmountSaros = async (
     };
   }
 };
+
+export const getSwapExactOutSaros = async (
+  connection,
+  fromCoinMint,
+  toCoinMint,
+  amount,
+  slippage,
+  poolParams
+) => {
+  const { address, tokens } = poolParams;
+  const poolInfo = await getPoolInfo(
+    connection,
+    new PublicKey(address.toString())
+  );
+  const {
+    token0Account,
+    token1Account,
+    tradeFeeDenominator,
+    tradeFeeNumerator,
+  } = poolInfo;
+  const fromCoinMintClone = cloneDeep(fromCoinMint);
+  const toCoinMintClone = cloneDeep(toCoinMint);
+  const newSlippage = parseFloat(slippage);
+  const newAmount = parseFloat(amount);
+  const accountInfos = await Promise.all([
+    connection.getAccountInfo(new PublicKey(token0Account.toString())),
+    connection.getAccountInfo(new PublicKey(token1Account.toString())),
+  ]);
+  const tokenInfos = accountInfos.map((info) =>
+    info ? deserializeAccount(info.data) : undefined
+  );
+  if (!tokenInfos[0] || !tokenInfos[1]) return 0;
+  const inputTokenAccount = tokenInfos[0];
+  const inputTokenInfo = tokens[inputTokenAccount.mint.toString()];
+  const outputTokenAccount = tokenInfos[1];
+  const outputTokenInfo = tokens[outputTokenAccount.mint.toString()];
+  const convertAmountInputToken = parseFloat(
+    convertWeiToBalance(
+      inputTokenAccount.amount.toNumber(),
+      inputTokenInfo.decimals
+    )
+  );
+  const convertAmountOutputToken = parseFloat(
+    convertWeiToBalance(
+      outputTokenAccount.amount.toNumber(),
+      outputTokenInfo.decimals
+    )
+  );
+  const rateEst = convertAmountOutputToken / convertAmountInputToken;
+  if (
+    fromCoinMintClone === inputTokenInfo.mintAddress &&
+    toCoinMintClone === outputTokenInfo.mintAddress
+  ) {
+    const invariant = convertAmountInputToken * convertAmountOutputToken;
+    const newPoolTokenOutAmount = convertAmountOutputToken - newAmount;
+    const newPoolTokenInAmount = invariant / newPoolTokenOutAmount;
+    const tokenInAmount = newPoolTokenInAmount - convertAmountInputToken;
+    let tokenInAmountWithFee =
+      (tokenInAmount *
+        (tradeFeeDenominator.toNumber() + tradeFeeNumerator.toNumber())) /
+      tradeFeeDenominator;
+
+    if (tradeFeeDenominator.toNumber() === 0 || tradeFeeNumerator.toNumber()) {
+      tokenInAmountWithFee = tokenInAmount;
+    }
+
+    const amountInWithSlippage = tokenInAmountWithFee / (1 - newSlippage / 100);
+
+    const beforePrice = convertAmountOutputToken / convertAmountInputToken;
+    const afterPrice = newPoolTokenOutAmount / newPoolTokenInAmount;
+    const priceImpact = Math.abs(
+      ((parseFloat(beforePrice) - parseFloat(afterPrice)) /
+        parseFloat(beforePrice)) *
+        100
+    );
+    return {
+      amountIn: tokenInAmountWithFee,
+      amountInWithSlippage,
+      priceImpact,
+      rate: rateEst,
+    };
+  } else {
+    const invariant = convertAmountInputToken * convertAmountOutputToken;
+    const newPoolTokenInAmount = convertAmountInputToken - newAmount;
+    const newPoolTokenOutAmount = invariant / newPoolTokenInAmount;
+    const tokenInAmount = newPoolTokenOutAmount - convertAmountOutputToken;
+    let tokenInAmountWithFee =
+      (tokenInAmount *
+        (tradeFeeDenominator.toNumber() + tradeFeeNumerator.toNumber())) /
+      tradeFeeDenominator;
+
+    if (tradeFeeDenominator.toNumber() === 0 || tradeFeeNumerator.toNumber()) {
+      tokenInAmountWithFee = tokenInAmount;
+    }
+    const amountInWithSlippage = tokenInAmountWithFee / (1 - newSlippage / 100);
+    const beforePrice = convertAmountInputToken / convertAmountOutputToken;
+    const afterPrice = newPoolTokenInAmount / newPoolTokenOutAmount;
+    const priceImpact = Math.abs(
+      ((parseFloat(afterPrice) - parseFloat(beforePrice)) /
+        parseFloat(afterPrice)) *
+        100
+    );
+    return {
+      amountIn: tokenInAmountWithFee,
+      amountInWithSlippage,
+      priceImpact,
+      rate: 1 / rateEst,
+    };
+  }
+};
