@@ -1,8 +1,8 @@
 /* eslint-disable new-cap */
-import { SarosSwapInstructionService } from './sarosSwapIntructions';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
-import { cloneDeep } from 'lodash';
-import BN from 'bn.js';
+import { SarosSwapInstructionService } from "./sarosSwapIntructions";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { cloneDeep } from "lodash";
+import BN from "bn.js";
 import {
   HOST_FEE_DENOMINATOR,
   HOST_FEE_NUMERATOR,
@@ -17,14 +17,23 @@ import {
   TOKEN_PROGRAM_ID,
   TRADING_FEE_DENOMINATOR,
   TRADING_FEE_NUMERATOR,
-} from '../constants';
-import { TokenProgramInstructionService } from '../common/tokenProgramInstructionService';
-import { closeAccount } from '@project-serum/serum/lib/token-instructions';
+} from "../constants";
+
+// Security fix: Import secure arithmetic utilities
+import {
+  calculateTradingFeeSafe,
+  calculateSlippageAmountSafe,
+  calculateLPWithdrawalSafe,
+  validateSwapAmount,
+  calculateWithdrawalFeeSafe,
+} from "../security/secureArithmetic";
+import { TokenProgramInstructionService } from "../common/tokenProgramInstructionService";
+import { closeAccount } from "@project-serum/serum/lib/token-instructions";
 import {
   convertBalanceToWei,
   convertWeiToBalance,
   renderAmountSlippage,
-} from '../functions';
+} from "../functions";
 import {
   findAssociatedTokenAddress,
   getTokenAccountInfo,
@@ -36,7 +45,7 @@ import {
   createTransactions,
   sendTransaction,
   isAddressInUse,
-} from '../common';
+} from "../common";
 
 export const getPoolInfo = async (connection, poolAddress) => {
   const accountInfo = await connection.getAccountInfo(poolAddress);
@@ -49,10 +58,16 @@ export const tradingTokensToPoolTokens = (
   swapSourceAmount,
   poolAmount
 ) => {
-  const tradingFee =
-    (sourceAmount / 2) *
-    (TRADING_FEE_NUMERATOR.toNumber() / TRADING_FEE_DENOMINATOR.toNumber());
-  const sourceAmountPostFee = sourceAmount - tradingFee;
+  // Security fix: Use secure trading fee calculation to prevent arithmetic overflow
+  const tradingFee = calculateTradingFeeSafe(
+    sourceAmount,
+    TRADING_FEE_NUMERATOR.toNumber(),
+    TRADING_FEE_DENOMINATOR.toNumber()
+  );
+
+  // Convert BigNumber result back to number for compatibility
+  const tradingFeeNumber = parseFloat(tradingFee.toString());
+  const sourceAmountPostFee = sourceAmount - tradingFeeNumber;
   const root = Math.sqrt(sourceAmountPostFee / swapSourceAmount + 1);
 
   return Math.floor(poolAmount * (root - 1));
