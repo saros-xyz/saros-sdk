@@ -1,8 +1,8 @@
 /* eslint-disable new-cap */
-import { SarosSwapInstructionService } from './sarosSwapIntructions';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
-import { cloneDeep } from 'lodash';
-import BN from 'bn.js';
+import { SarosSwapInstructionService } from "./sarosSwapIntructions";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { cloneDeep } from "lodash";
+import BN from "bn.js";
 import {
   HOST_FEE_DENOMINATOR,
   HOST_FEE_NUMERATOR,
@@ -17,14 +17,14 @@ import {
   TOKEN_PROGRAM_ID,
   TRADING_FEE_DENOMINATOR,
   TRADING_FEE_NUMERATOR,
-} from '../constants';
-import { TokenProgramInstructionService } from '../common/tokenProgramInstructionService';
-import { closeAccount } from '@project-serum/serum/lib/token-instructions';
+} from "../constants";
+import { TokenProgramInstructionService } from "../common/tokenProgramInstructionService";
+import { closeAccount } from "@project-serum/serum/lib/token-instructions";
 import {
   convertBalanceToWei,
   convertWeiToBalance,
   renderAmountSlippage,
-} from '../functions';
+} from "../functions";
 import {
   findAssociatedTokenAddress,
   getTokenAccountInfo,
@@ -36,7 +36,7 @@ import {
   createTransactions,
   sendTransaction,
   isAddressInUse,
-} from '../common';
+} from "../common";
 
 export const getPoolInfo = async (connection, poolAddress) => {
   const accountInfo = await connection.getAccountInfo(poolAddress);
@@ -293,7 +293,10 @@ export const withdrawAllTokenTypes = async (
   const lpTokenSupply = poolLpMintInfo.supply.toNumber();
 
   let feeAmount = 0;
-  if (OWNER_WITHDRAW_FEE_NUMERATOR.toNumber() !== 0) {
+  if (
+    OWNER_WITHDRAW_FEE_NUMERATOR.toNumber() !== 0 &&
+    OWNER_WITHDRAW_FEE_DENOMINATOR.toNumber() !== 0
+  ) {
     feeAmount = Math.floor(
       (lpTokenAmount * OWNER_WITHDRAW_FEE_NUMERATOR.toNumber()) /
         OWNER_WITHDRAW_FEE_DENOMINATOR.toNumber()
