@@ -92,7 +92,7 @@ export class SarosFarmService {
         })
       );
 
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({
@@ -231,7 +231,7 @@ export class SarosFarmService {
         );
       }
 
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({
@@ -346,7 +346,7 @@ export class SarosFarmService {
 
       transaction.add(claimRewardInstruction);
 
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({

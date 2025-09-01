@@ -1,6 +1,8 @@
-import { Helius, Address } from 'helius-sdk'
+import { config } from '../config/env';
+import { Helius, Address } from 'helius-sdk';
 
-export const getPriorityFeeEstimate = async (heliusEndpoint, transaction) => {
+export const getPriorityFeeEstimate = async (transaction) => {
+    const heliusEndpoint = config.getHeliusEndpoint();
     const serializedTx = transaction.serialize();
   
     const response = await fetch(heliusEndpoint, {
@@ -23,12 +25,13 @@ export const getPriorityFeeEstimate = async (heliusEndpoint, transaction) => {
 };
 
 export const getOptimalComputeUnits = async (transaction) => {
-    const helius = new Helius(process.env.HELIUS_API_KEY);
+    const heliusApiKey = config.helius.apiKey;
     const serializedTx = transaction.serialize();
+    const helius = new Helius(heliusApiKey);
 
     const response = await helius.rpc.getComputeUnits({
         transaction: serializedTx
-      });
+    })
       
     const computeUnits = response.computeUnits;
     return computeUnits;

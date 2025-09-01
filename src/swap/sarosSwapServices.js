@@ -39,7 +39,6 @@ import {
   isAddressInUse,
 } from '../common';
 
-const heliusEndpoint = "https://mainnet.helius-rpc.com/?api-key=017f56ed-c6c1-480a-8c11-dbc09ab2358d"
 
 export const getPoolInfo = async (connection, poolAddress) => {
   const accountInfo = await connection.getAccountInfo(poolAddress);
@@ -254,7 +253,7 @@ export const createPool = async (
   }
 
   // after all the prev ixns
-  const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+  const priorityFee = await getPriorityFeeEstimate(transaction);
   const computeUnits = await getOptimalComputeUnits(transaction);
   transaction.add([
       ComputeBudgetProgram.setComputeUnitPrice({
@@ -501,7 +500,7 @@ export const depositAllTokenTypes = async (
     );
   }
 
-  const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+  const priorityFee = await getPriorityFeeEstimate(transaction);
   const computeUnits = await getOptimalComputeUnits(transaction);
   transaction.add([
       ComputeBudgetProgram.setComputeUnitPrice({
@@ -640,7 +639,7 @@ export const swapSaros = async (
     );
   }
 
-  const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+  const priorityFee = await getPriorityFeeEstimate(transaction);
   const computeUnits = await getOptimalComputeUnits(transaction);
   transaction.add([
       ComputeBudgetProgram.setComputeUnitPrice({
@@ -820,7 +819,7 @@ export const swapRouteSaros = async (
     );
   }
 
-  const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+  const priorityFee = await getPriorityFeeEstimate(transaction);
   const computeUnits = await getOptimalComputeUnits(transaction);
   transaction.add([
       ComputeBudgetProgram.setComputeUnitPrice({

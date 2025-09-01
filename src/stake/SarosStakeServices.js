@@ -12,7 +12,6 @@ import { getPriorityFeeEstimate, getOptimalComputeUnits } from '../common/priori
 
 const gqlClient = new GraphQLClient('https://graphql.saros.finance/');
 
-const heliusEndpoint = 'https://mainnet.helius-rpc.com/?api-key=017f56ed-c6c1-480a-8c11-dbc09ab2358d';
 
 export class SarosStakeServices {
   static async stakePool(
@@ -96,7 +95,7 @@ export class SarosStakeServices {
       );
 
       // final priority fee instruction for optimal txn landing
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({
@@ -236,7 +235,7 @@ export class SarosStakeServices {
       }
 
       // final priority fee instruction for optimal txn landing, after other ixn additions from stakePoolReward/unstakePoolReward
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({
@@ -351,7 +350,7 @@ export class SarosStakeServices {
 
       transaction.add(claimRewardInstruction);
 
-      const priorityFee = await getPriorityFeeEstimate(heliusEndpoint, transaction);
+      const priorityFee = await getPriorityFeeEstimate(transaction);
       const computeUnits = await getOptimalComputeUnits(transaction);
       transaction.add([
           ComputeBudgetProgram.setComputeUnitPrice({
