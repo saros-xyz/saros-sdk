@@ -31,8 +31,12 @@ export const getOptimalComputeUnits = async (transaction) => {
 
     const response = await helius.rpc.getComputeUnits({
         transaction: serializedTx
-    })
-      
-    const computeUnits = response.computeUnits;
+    });
+
+    if (response === null) {
+        throw new Error('Failed to fetch compute units: response is null');
+    }
+    
+    const computeUnits = response;
     return computeUnits;
 }
