@@ -1,8 +1,9 @@
 /* eslint-disable new-cap */
 import { SarosSwapInstructionService } from './sarosSwapIntructions';
-import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { cloneDeep } from 'lodash';
 import BN from 'bn.js';
+import { getPriorityFeeEstimate, getOptimalComputeUnits } from '../common/priorityFees';
 import {
   HOST_FEE_DENOMINATOR,
   HOST_FEE_NUMERATOR,
@@ -37,6 +38,7 @@ import {
   sendTransaction,
   isAddressInUse,
 } from '../common';
+
 
 export const getPoolInfo = async (connection, poolAddress) => {
   const accountInfo = await connection.getAccountInfo(poolAddress);
@@ -249,6 +251,19 @@ export const createPool = async (
       })
     );
   }
+
+  // after all the prev ixns
+  const priorityFee = await getPriorityFeeEstimate(transaction);
+  const computeUnits = await getOptimalComputeUnits(transaction);
+  transaction.add([
+      ComputeBudgetProgram.setComputeUnitPrice({
+        microLamports: priorityFee
+      }),
+      ComputeBudgetProgram.setComputeUnitLimit({
+        units: computeUnits
+      })
+    ]
+  )
 
   const result = await sendTransaction(connection, transaction, [
     payerAccount.publicKey,
@@ -485,6 +500,18 @@ export const depositAllTokenTypes = async (
     );
   }
 
+  const priorityFee = await getPriorityFeeEstimate(transaction);
+  const computeUnits = await getOptimalComputeUnits(transaction);
+  transaction.add([
+      ComputeBudgetProgram.setComputeUnitPrice({
+        microLamports: priorityFee
+      }),
+      ComputeBudgetProgram.setComputeUnitLimit({
+        units: computeUnits
+      })
+    ]
+  )
+
   const result = await sendTransaction(connection, transaction, [
     delegateAccount,
   ]);
@@ -611,6 +638,18 @@ export const swapSaros = async (
       })
     );
   }
+
+  const priorityFee = await getPriorityFeeEstimate(transaction);
+  const computeUnits = await getOptimalComputeUnits(transaction);
+  transaction.add([
+      ComputeBudgetProgram.setComputeUnitPrice({
+        microLamports: priorityFee
+      }),
+      ComputeBudgetProgram.setComputeUnitLimit({
+        units: computeUnits
+      })
+    ]
+  )
 
   const hash = await sendTransaction(connection, transaction, signers);
   if (messFail.includes(hash)) {
@@ -779,6 +818,19 @@ export const swapRouteSaros = async (
       })
     );
   }
+
+  const priorityFee = await getPriorityFeeEstimate(transaction);
+  const computeUnits = await getOptimalComputeUnits(transaction);
+  transaction.add([
+      ComputeBudgetProgram.setComputeUnitPrice({
+        microLamports: priorityFee
+      }),
+      ComputeBudgetProgram.setComputeUnitLimit({
+        units: computeUnits
+      })
+    ]
+  )
+
   const hash = await sendTransaction(
     connection,
     transaction,

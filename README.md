@@ -6,6 +6,20 @@ A DeFi Super-Network Built on Solana
 
 Use your environment's package manager to install saros-sdk into your project.
 
+## Environment Setup
+
+The SDK requires a Helius API key for priority fee estimation and compute unit optimization. Create a `.env` file in your project root with the following variables:
+
+```bash
+# Required: Get your API key from https://dev.helius.xyz/
+HELIUS_API_KEY=your_helius_api_key_here
+
+# Optional: Custom Helius RPC endpoint (defaults to mainnet)
+HELIUS_RPC_ENDPOINT=https://mainnet.helius-rpc.com
+```
+
+**Note:** Without setting `HELIUS_API_KEY`, priority fee estimation will fail and transactions may not land optimally.
+
 ```bash
 yarn add @saros-finance/sdk
 

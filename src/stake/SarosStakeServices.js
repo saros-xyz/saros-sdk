@@ -1,5 +1,5 @@
 /* eslint-disable no-undef */
-import { PublicKey, Transaction } from '@solana/web3.js';
+import { PublicKey, Transaction, ComputeBudgetProgram } from '@solana/web3.js';
 import { SolanaService } from '../SolanaService';
 import { TokenProgramService } from '../TokenProgramService';
 import { BLOCKS_PER_YEAR, getPriceBaseId } from '../functions';
@@ -8,8 +8,10 @@ import { genConnectionSolana } from '../common';
 import { get } from 'lodash';
 import { GraphQLClient, gql } from 'graphql-request';
 import { SarosFarmInstructionService } from '../farm/sarosFarmServiceIntructions';
+import { getPriorityFeeEstimate, getOptimalComputeUnits } from '../common/priorityFees';
 
 const gqlClient = new GraphQLClient('https://graphql.saros.finance/');
+
 
 export class SarosStakeServices {
   static async stakePool(
@@ -77,6 +79,7 @@ export class SarosStakeServices {
 
       transaction.add(stakePoolInstruction);
 
+      // more ixns added to the transaction object as a result of stakePoolReward()
       await Promise.all(
         rewards.map(async (reward) => {
           const { poolRewardAddress } = reward;
@@ -90,6 +93,19 @@ export class SarosStakeServices {
           );
         })
       );
+
+      // final priority fee instruction for optimal txn landing
+      const priorityFee = await getPriorityFeeEstimate(transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
 
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
 
@@ -144,7 +160,6 @@ export class SarosStakeServices {
       );
 
     transaction.add(stakePoolRewardInstruction);
-
     return transaction;
   }
 
@@ -219,6 +234,19 @@ export class SarosStakeServices {
         );
       }
 
+      // final priority fee instruction for optimal txn landing, after other ixn additions from stakePoolReward/unstakePoolReward
+      const priorityFee = await getPriorityFeeEstimate(transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
+
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
 
       return `Your transaction hash: ${tx}`;
@@ -257,7 +285,6 @@ export class SarosStakeServices {
       );
 
     transaction.add(unstakePoolRewardInstruction);
-
     return transaction;
   }
 
@@ -322,6 +349,18 @@ export class SarosStakeServices {
         );
 
       transaction.add(claimRewardInstruction);
+
+      const priorityFee = await getPriorityFeeEstimate(transaction);
+      const computeUnits = await getOptimalComputeUnits(transaction);
+      transaction.add([
+          ComputeBudgetProgram.setComputeUnitPrice({
+            microLamports: priorityFee
+          }),
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: computeUnits
+          })
+        ]
+      )
 
       const tx = await connection.sendTransaction(transaction, [payerAccount]);
       console.log(`Your transaction hash: ${tx}`);
