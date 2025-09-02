@@ -1,5 +1,6 @@
 {
   "name": "@saros-finance/sdk",
+  "type": "module",
   "version": "2.4.0",
   "description": "Saros swap - A DeFi Super-Network Built on Solana",
   "main": "src/index.js",
@@ -50,4 +51,5 @@
     "eslint": "^8.6.0",
     "parcel": "^2.0.1"
   }
+  
 }
