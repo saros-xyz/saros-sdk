@@ -1,8 +1,8 @@
 /* eslint-disable no-undef */
-import * as borsh from '@project-serum/borsh'
-import { BorshService } from '../common/borshService'
-import * as BufferLayout from 'buffer-layout'
-import { TransactionInstruction } from '@solana/web3.js'
+import * as borsh from '@project-serum/borsh';
+import { BorshService } from '../common/borshService.js';
+import * as BufferLayout from 'buffer-layout';
+import { TransactionInstruction } from '@solana/web3.js';
 
 const TokenSwapLayout = borsh.struct([
   borsh.u8('version'),
