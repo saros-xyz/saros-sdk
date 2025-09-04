@@ -27,7 +27,15 @@ export const convertBalanceToWei = (strValue, iDecimal = 18) => {
 };
 
 export const renderAmountSlippage = (amount, slippage) => {
-  return (parseFloat(amount) * parseFloat(slippage)) / 100;
+  const amountBD = new bigdecimal.BigDecimal(amount.toString());
+  const slippageBD = new bigdecimal.BigDecimal(slippage.toString());
+  const hundredBD = new bigdecimal.BigDecimal('100');
+  
+  // Calculate (amount * slippage) / 100 using bigdecimal for precision
+  const product = amountBD.multiply(slippageBD);
+  const result = product.divide(hundredBD);
+  
+  return parseFloat(result.toString());
 };
 
 export const sleep = (ms) => {

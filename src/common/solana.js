@@ -204,30 +204,41 @@ export async function genOwnerSolana(wallet) {
   return { publicKey };
 }
 
-export async function signTransaction(transaction) {
-  return window.coin98.sol
-    .request({ method: 'sol_sign', params: [transaction] })
-    .then((res) => {
-      console.log({ res });
-      const sig = bs58.decode(res.signature);
-      const publicKey = new PublicKey(res.publicKey);
-      transaction.addSignature(publicKey, sig);
-      return transaction;
-    })
-    .catch((err) => {
-      console.log({ err });
-    });
+export async function signTransaction(transaction, walletProvider = null) {
+  // Use provided wallet provider or fallback to Coin98 for backward compatibility
+  if (walletProvider && typeof walletProvider.signTransaction === 'function') {
+    // Modern wallet adapter interface
+    return walletProvider.signTransaction(transaction);
+  } else if (window.coin98 && window.coin98.sol) {
+    // Fallback to Coin98 for backward compatibility
+    return window.coin98.sol
+      .request({ method: 'sol_sign', params: [transaction] })
+      .then((res) => {
+        console.log({ res });
+        const sig = bs58.decode(res.signature);
+        const publicKey = new PublicKey(res.publicKey);
+        transaction.addSignature(publicKey, sig);
+        return transaction;
+      })
+      .catch((err) => {
+        console.log({ err });
+        throw err;
+      });
+  } else {
+    throw new Error('No supported wallet provider found. Please install a Solana wallet.');
+  }
 }
 
 export async function sendTransaction(
   connection,
   transaction,
   signers = [],
-  toastNotiWait
+  toastNotiWait,
+  walletProvider = null
 ) {
   try {
     console.log({ transaction, signers });
-    transaction = await signTransaction(transaction);
+    transaction = await signTransaction(transaction, walletProvider);
     if (signers.length > 1) {
       const getSignerValid = signers.slice().filter((it) => it.secretKey);
       transaction.partialSign(...getSignerValid);

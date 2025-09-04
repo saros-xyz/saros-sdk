@@ -49,13 +49,34 @@ export const tradingTokensToPoolTokens = (
   swapSourceAmount,
   poolAmount
 ) => {
-  const tradingFee =
-    (sourceAmount / 2) *
-    (TRADING_FEE_NUMERATOR.toNumber() / TRADING_FEE_DENOMINATOR.toNumber());
-  const sourceAmountPostFee = sourceAmount - tradingFee;
-  const root = Math.sqrt(sourceAmountPostFee / swapSourceAmount + 1);
-
-  return Math.floor(poolAmount * (root - 1));
+  // Use bigdecimal for precision in financial calculations
+  const sourceAmountBD = new bigdecimal.BigDecimal(sourceAmount.toString());
+  const swapSourceAmountBD = new bigdecimal.BigDecimal(swapSourceAmount.toString());
+  const poolAmountBD = new bigdecimal.BigDecimal(poolAmount.toString());
+  
+  // Convert BN values to bigdecimal
+  const tradingFeeNumeratorBD = new bigdecimal.BigDecimal(TRADING_FEE_NUMERATOR.toString());
+  const tradingFeeDenominatorBD = new bigdecimal.BigDecimal(TRADING_FEE_DENOMINATOR.toString());
+  
+  // Calculate trading fee: (sourceAmount / 2) * (TRADING_FEE_NUMERATOR / TRADING_FEE_DENOMINATOR)
+  const halfSourceAmount = sourceAmountBD.divide(new bigdecimal.BigDecimal('2'));
+  const feeRatio = tradingFeeNumeratorBD.divide(tradingFeeDenominatorBD);
+  const tradingFee = halfSourceAmount.multiply(feeRatio);
+  
+  // Calculate sourceAmountPostFee = sourceAmount - tradingFee
+  const sourceAmountPostFee = sourceAmountBD.subtract(tradingFee);
+  
+  // Calculate root = sqrt(sourceAmountPostFee / swapSourceAmount + 1)
+  const ratio = sourceAmountPostFee.divide(swapSourceAmountBD);
+  const ratioPlusOne = ratio.add(new bigdecimal.BigDecimal('1'));
+  const root = ratioPlusOne.sqrt(); // Using bigdecimal's sqrt method
+  
+  // Calculate poolAmount * (root - 1)
+  const rootMinusOne = root.subtract(new bigdecimal.BigDecimal('1'));
+  const result = poolAmountBD.multiply(rootMinusOne);
+  
+  // Return as integer (Math.floor equivalent)
+  return parseInt(result.toString().split('.')[0]);
 };
 
 export const findPoolSeed = (tokenSwapProgramId) => {
