@@ -4,7 +4,7 @@ import { SolanaService } from '../SolanaService';
 import { TokenProgramService } from '../TokenProgramService';
 import { BLOCKS_PER_YEAR, getPriceBaseId } from '../functions';
 import { getPoolInfo } from '../swap/sarosSwapServices';
-import { genConnectionSolana } from '../common';
+import { genConnectionSolana, sendTransaction } from '../common';
 import { get } from 'lodash';
 import { GraphQLClient, gql } from 'graphql-request';
 import { SarosFarmInstructionService } from '../farm/sarosFarmServiceIntructions';
@@ -19,7 +19,8 @@ export class SarosStakeServices {
     amount,
     sarosFarmProgramAddress,
     rewards = [],
-    lpAddress
+    lpAddress,
+    walletProvider = null
   ) {
     try {
       const userStakingTokenAddress =
@@ -86,12 +87,13 @@ export class SarosStakeServices {
             poolAddress,
             new PublicKey(poolRewardAddress),
             sarosFarmProgramAddress,
-            transaction
+            transaction,
+            walletProvider
           );
         })
       );
 
-      const tx = await connection.sendTransaction(transaction, [payerAccount]);
+      const tx = await sendTransaction(connection, transaction, [payerAccount], null, walletProvider);
 
       return tx;
     } catch (err) {
@@ -105,7 +107,8 @@ export class SarosStakeServices {
     poolAddress,
     poolRewardAddress,
     sarosFarmProgramAddress,
-    transaction
+    transaction,
+    walletProvider = null
   ) {
     const [userPoolAddress] = await this.findUserPoolAddress(
       payerAccount.publicKey,
@@ -156,7 +159,8 @@ export class SarosStakeServices {
     amount,
     sarosFarmProgramAddress,
     rewards = [],
-    isMaxBalance
+    isMaxBalance,
+    walletProvider = null
   ) {
     try {
       const userStakingTokenAddress =
@@ -184,7 +188,8 @@ export class SarosStakeServices {
             poolAddress,
             new PublicKey(poolRewardAddress),
             sarosFarmProgramAddress,
-            transaction
+            transaction,
+            walletProvider
           );
         })
       );
@@ -213,13 +218,14 @@ export class SarosStakeServices {
               poolAddress,
               new PublicKey(poolRewardAddress),
               sarosFarmProgramAddress,
-              transaction
+              transaction,
+              walletProvider
             );
           })
         );
       }
 
-      const tx = await connection.sendTransaction(transaction, [payerAccount]);
+      const tx = await sendTransaction(connection, transaction, [payerAccount], null, walletProvider);
 
       return `Your transaction hash: ${tx}`;
     } catch (err) {
@@ -233,7 +239,8 @@ export class SarosStakeServices {
     poolAddress,
     poolRewardAddress,
     sarosFarmProgramAddress,
-    transaction
+    transaction,
+    walletProvider = null
   ) {
     const [userPoolAddress] = await this.findUserPoolAddress(
       payerAccount.publicKey,
@@ -266,7 +273,8 @@ export class SarosStakeServices {
     payerAccount,
     poolRewardAddress,
     sarosFarmProgramAddress,
-    mintAddress
+    mintAddress,
+    walletProvider = null
   ) {
     try {
       const userRewardTokenAddress =
@@ -323,7 +331,7 @@ export class SarosStakeServices {
 
       transaction.add(claimRewardInstruction);
 
-      const tx = await connection.sendTransaction(transaction, [payerAccount]);
+      const tx = await sendTransaction(connection, transaction, [payerAccount], null, walletProvider);
       console.log(`Your transaction hash: ${tx}`);
       return tx;
     } catch (err) {
@@ -492,7 +500,7 @@ export class SarosStakeServices {
 
     const liquidityUsd = stakingPrice * totalStaked;
 
-    const apr = (totalRewardOneYearUSD / liquidityUsd) * 100;
+    const apr = liquidityUsd !== 0 ? (totalRewardOneYearUSD / liquidityUsd) * 100 : 0;
     return {
       ...farmParam,
       liquidityUsd,
