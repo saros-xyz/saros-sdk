@@ -27,34 +27,38 @@ export const messFail = [
 export async function awaitTransactionSignatureConfirmation(
   connection,
   txid,
-  timeout = 20000
+  timeout = 20000,
+  longPolling = true  // NEW CONFIGURATION OPTION
 ) {
   let done = false;
   const connectionOrca = genConnectionSolana();
   const result = await new Promise((resolve, reject) => {
     (async () => {
-      setTimeout(() => {
-        if (done) {
-          return;
-        }
+      const effectiveTimeout = longPolling 
+        ? Math.max(timeout, 60000)  // Extend timeout if longPolling enabled
+        : timeout;
+
+      const timer = setTimeout(() => {
+        if (done) return;
         done = true;
-        console.log('Timed out for txid', txid);
-        const timeout = { timeout: true };
-        reject(timeout);
-      }, timeout);
+        console.warn(`Transaction ${txid} timed out after ${effectiveTimeout}ms`);
+        if (!longPolling) {
+          reject({ timeout: true });
+        }
+      }, effectiveTimeout);
+
       try {
         connectionOrca.onSignature(
           txid,
           (result) => {
             done = true;
-
+            clearTimeout(timer);
             if (result.err) {
               const isExceedsLimit =
                 get(result.err, 'InstructionError[1].Custom', 0) === 30 ||
                 get(result.err, 'InstructionError[1].Custom', 0) === 16;
               const isNotEnoughSol =
                 get(result.err, 'InstructionError[1].Custom', 0) === 1;
-              done = true;
               if (isNotEnoughSol) {
                 reject({
                   isError: true,
@@ -73,56 +77,39 @@ export async function awaitTransactionSignatureConfirmation(
         );
       } catch (e) {
         done = true;
+        clearTimeout(timer);
         console.log('WS error in setup', txid, e);
       }
-      while (!done) {
-        (async () => {
+
+      // REST Polling Fallback
+      const poll = async () => {
+        while (!done) {
           try {
-            const signatureStatuses = await connectionOrca.getSignatureStatuses(
-              [txid]
-            );
-            const result = signatureStatuses && signatureStatuses.value[0];
-            if (!done) {
-              if (!result) {
-                console.log('REST null result for', txid, result);
-              } else if (result.err) {
-                const isExceedsLimit =
-                  get(result.err, 'InstructionError[1].Custom', 0) === 30 ||
-                  get(result.err, 'InstructionError[1].Custom', 0) === 16;
-                const isNotEnoughSol =
-                  get(result.err, 'InstructionError[1].Custom', 0) === 1;
-                done = true;
-                if (isNotEnoughSol) {
-                  reject({
-                    isError: true,
-                    mess: isNotEnoughSol ? 'Error gasSolNotEnough' : txsFail,
-                  });
-                }
-                reject({
-                  isError: true,
-                  mess: isExceedsLimit ? 'Error exceedsLimit' : txsFail,
-                });
-              } else if (!result.confirmations) {
-                done = true;
-                resolve(result);
-              } else {
-                done = true;
-                resolve(result);
-              }
+            const status = await connectionOrca.getSignatureStatus(txid);
+            if (status.value?.err) {
+              done = true;
+              clearTimeout(timer);
+              reject({ isError: true, mess: encodeMessErr(status.value.err) });
+            } else if (status.value?.confirmationStatus === 'confirmed') {
+              done = true;
+              clearTimeout(timer);
+              resolve(status.value);
             }
           } catch (e) {
-            if (!done) {
-              console.log('REST connection error: txid', txid, e);
-            }
+            console.debug('REST poll failed, retrying...', e.message);
           }
-        })();
-        await sleep(300);
-      }
+          await sleep(1000);
+        }
+      };
+
+      if (longPolling) poll();
     })();
   });
   done = true;
   return result;
 }
+
+// ... rest of file unchanged ...
 
 export function encodeMessErr(mess) {
   const stringResult = mess ? get(mess, 'mess', mess).toString() : '';
