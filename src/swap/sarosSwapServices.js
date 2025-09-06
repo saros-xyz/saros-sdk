@@ -95,6 +95,24 @@ export const createPool = async (
   tokenProgramId,
   sarosSwapProgramId
 ) => {
+// FIX: Add comprehensive input validation
+if (token0Amount <= 0 || token1Amount <= 0) {
+  throw new Error('InvalidInput: Token amounts must be greater than zero');
+}
+
+if (token0MintAddress === token1MintAddress) {
+  throw new Error('InvalidInput: Token mints must be different');
+}
+
+const supportedCurveTypes = [0, 1, 2, 3];
+if (!supportedCurveTypes.includes(curveType)) {
+  throw new Error('InvalidInput: Unsupported curve type');
+}
+
+if (!feeOwnerAddress || !PublicKey.isOnCurve(feeOwnerAddress)) {
+  throw new Error('InvalidInput: Invalid fee owner address');
+}
+
   const transaction = await createTransactions(connection, owner);
   const payerAccount = await genOwnerSolana(owner);
   const [poolAccountSeed] = await findPoolSeed(sarosSwapProgramId);
