@@ -2,7 +2,36 @@
 import * as borsh from '@project-serum/borsh'
 import { BorshService } from '../common/borshService'
 import * as BufferLayout from 'buffer-layout'
-import { TransactionInstruction } from '@solana/web3.js'
+import { TransactionInstruction, PublicKey } from '@solana/web3.js'
+import BN from 'bn.js'
+
+// Security validation helper functions
+const validateAmount = (amount, paramName = 'amount') => {
+  if (!(amount instanceof BN)) {
+    throw new Error(`Invalid ${paramName}: must be a BN instance`);
+  }
+  
+  if (amount.isNeg()) {
+    throw new Error(`Invalid ${paramName}: must be positive`);
+  }
+  
+  if (amount.isZero()) {
+    throw new Error(`Invalid ${paramName}: must be greater than zero`);
+  }
+  
+  return amount;
+};
+
+const validatePublicKey = (address, paramName) => {
+  try {
+    if (!(address instanceof PublicKey)) {
+      return new PublicKey(address);
+    }
+    return address;
+  } catch (e) {
+    throw new Error(`Invalid public key provided for ${paramName}: ${e.message}`);
+  }
+};
 
 const TokenSwapLayout = borsh.struct([
   borsh.u8('version'),
@@ -249,6 +278,29 @@ export class SarosSwapInstructionService {
     amountIn,
     minimumAmountOut
   ) {
+    // Security validation: Input validation
+    const validatedTokenSwap = validatePublicKey(tokenSwap, 'tokenSwap');
+    const validatedAuthority = validatePublicKey(authority, 'authority');
+    const validatedUserTransferAuthority = validatePublicKey(userTransferAuthority, 'userTransferAuthority');
+    const validatedUserSource = validatePublicKey(userSource, 'userSource');
+    const validatedPoolSource = validatePublicKey(poolSource, 'poolSource');
+    const validatedPoolDestination = validatePublicKey(poolDestination, 'poolDestination');
+    const validatedUserDestination = validatePublicKey(userDestination, 'userDestination');
+    const validatedPoolMint = validatePublicKey(poolMint, 'poolMint');
+    const validatedFeeAccount = validatePublicKey(feeAccount, 'feeAccount');
+    const validatedSwapProgramId = validatePublicKey(swapProgramId, 'swapProgramId');
+    const validatedTokenProgramId = validatePublicKey(tokenProgramId, 'tokenProgramId');
+    const validatedAmountIn = validateAmount(amountIn, 'amountIn');
+    const validatedMinimumAmountOut = validateAmount(minimumAmountOut, 'minimumAmountOut');
+    
+    // Validate that source and destination are different
+    if (validatedUserSource.equals(validatedUserDestination)) {
+      throw new Error('Security Error: Cannot swap to the same token account');
+    }
+    if (validatedPoolSource.equals(validatedPoolDestination)) {
+      throw new Error('Security Error: Pool source and destination cannot be the same');
+    }
+    
     const dataLayout = borsh.struct([
       borsh.u8('instruction'),
       borsh.u64('amountIn'),
@@ -258,30 +310,31 @@ export class SarosSwapInstructionService {
       dataLayout,
       {
         instruction: 1, // Swap instruction
-        amountIn,
-        minimumAmountOut
+        amountIn: validatedAmountIn,
+        minimumAmountOut: validatedMinimumAmountOut
       },
       128
     )
 
     const keys = [
-      { pubkey: tokenSwap, isSigner: false, isWritable: false },
-      { pubkey: authority, isSigner: false, isWritable: false },
-      { pubkey: userTransferAuthority, isSigner: true, isWritable: false },
-      { pubkey: userSource, isSigner: false, isWritable: true },
-      { pubkey: poolSource, isSigner: false, isWritable: true },
-      { pubkey: poolDestination, isSigner: false, isWritable: true },
-      { pubkey: userDestination, isSigner: false, isWritable: true },
-      { pubkey: poolMint, isSigner: false, isWritable: true },
-      { pubkey: feeAccount, isSigner: false, isWritable: true },
-      { pubkey: tokenProgramId, isSigner: false, isWritable: false }
+      { pubkey: validatedTokenSwap, isSigner: false, isWritable: false },
+      { pubkey: validatedAuthority, isSigner: false, isWritable: false },
+      { pubkey: validatedUserTransferAuthority, isSigner: true, isWritable: false },
+      { pubkey: validatedUserSource, isSigner: false, isWritable: true },
+      { pubkey: validatedPoolSource, isSigner: false, isWritable: true },
+      { pubkey: validatedPoolDestination, isSigner: false, isWritable: true },
+      { pubkey: validatedUserDestination, isSigner: false, isWritable: true },
+      { pubkey: validatedPoolMint, isSigner: false, isWritable: true },
+      { pubkey: validatedFeeAccount, isSigner: false, isWritable: true },
+      { pubkey: validatedTokenProgramId, isSigner: false, isWritable: false }
     ]
     if (hostFeeAccount !== null) {
-      keys.push({ pubkey: hostFeeAccount, isSigner: false, isWritable: true })
+      const validatedHostFeeAccount = validatePublicKey(hostFeeAccount, 'hostFeeAccount');
+      keys.push({ pubkey: validatedHostFeeAccount, isSigner: false, isWritable: true })
     }
     return new TransactionInstruction({
       keys,
-      programId: swapProgramId,
+      programId: validatedSwapProgramId,
       data
     })
   }
