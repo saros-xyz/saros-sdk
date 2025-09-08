@@ -14,6 +14,47 @@ import {
   TransactionInstruction,
 } from '@solana/web3.js';
 
+// Security validation helper functions
+const validateAmount = (amount, paramName = 'amount') => {
+  if (typeof amount !== 'number' && typeof amount !== 'string' && !(amount instanceof BN)) {
+    throw new Error(`Invalid ${paramName}: must be a number, string, or BN instance`);
+  }
+  
+  let bnAmount;
+  if (amount instanceof BN) {
+    bnAmount = amount;
+  } else {
+    // Convert to string first to handle large numbers safely
+    const amountStr = String(amount);
+    if (!/^\d+(\.\d+)?$/.test(amountStr)) {
+      throw new Error(`Invalid ${paramName}: must be a positive number`);
+    }
+    const numAmount = parseFloat(amountStr);
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+      throw new Error(`Invalid ${paramName}: must be a positive finite number`);
+    }
+    bnAmount = new BN(Math.floor(numAmount).toString());
+  }
+  
+  if (bnAmount.isNeg()) {
+    throw new Error(`Invalid ${paramName}: must be positive`);
+  }
+  
+  if (bnAmount.isZero()) {
+    throw new Error(`Invalid ${paramName}: must be greater than zero`);
+  }
+  
+  return bnAmount;
+};
+
+const validatePublicKey = (address, paramName) => {
+  try {
+    return new PublicKey(address);
+  } catch (e) {
+    throw new Error(`Invalid public key provided for ${paramName}: ${e.message}`);
+  }
+};
+
 const ASSOCIATED_TOKEN_ACCOUNT_PROGRAM_LAYOUT = {
   CREATE_ACCOUNT: borsh.struct([]),
 };
@@ -204,17 +245,28 @@ export class TokenProgramInstructionService {
     targetTokenAddress,
     amount
   ) {
+    // Security validation: Input validation
+    const validatedOwnerAddress = validatePublicKey(ownerAddress, 'ownerAddress');
+    const validatedSourceTokenAddress = validatePublicKey(sourceTokenAddress, 'sourceTokenAddress');
+    const validatedTargetTokenAddress = validatePublicKey(targetTokenAddress, 'targetTokenAddress');
+    const validatedAmount = validateAmount(amount, 'amount');
+    
+    // Validate that source and target are different
+    if (validatedSourceTokenAddress.equals(validatedTargetTokenAddress)) {
+      throw new Error('Security Error: Cannot transfer to the same account');
+    }
+    
     const transaction = new Transaction();
     const keys = [
-      { pubkey: sourceTokenAddress, isSigner: false, isWritable: true },
-      { pubkey: targetTokenAddress, isSigner: false, isWritable: true },
-      { pubkey: ownerAddress, isSigner: true, isWritable: false },
+      { pubkey: validatedSourceTokenAddress, isSigner: false, isWritable: true },
+      { pubkey: validatedTargetTokenAddress, isSigner: false, isWritable: true },
+      { pubkey: validatedOwnerAddress, isSigner: true, isWritable: false },
     ];
     const data = BorshService.serialize(
       TOKEN_PROGRAM_LAYOUT.TRANSFER,
       {
         instruction: 3,
-        amount: new BN(amount),
+        amount: validatedAmount,
       },
       10
     );

@@ -6,7 +6,10 @@
   "scripts": {
     "publish": "npm publish --access public",
     "start": "parcel example/index.html",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "test:security": "jest tests/security.test.js"
   },
   "publishConfig": {
     "access": "public"
@@ -48,6 +51,8 @@
   },
   "devDependencies": {
     "eslint": "^8.6.0",
-    "parcel": "^2.0.1"
+    "parcel": "^2.0.1",
+    "jest": "^29.0.0",
+    "@types/jest": "^29.0.0"
   }
 }

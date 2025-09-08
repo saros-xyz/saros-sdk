@@ -1,5 +1,6 @@
 /* eslint-disable no-undef */
 import { PublicKey, Transaction } from '@solana/web3.js';
+import { BN } from '@project-serum/anchor';
 import { SolanaService } from '../SolanaService';
 import { TokenProgramService } from '../TokenProgramService';
 import { SarosFarmInstructionService } from './sarosFarmServiceIntructions';
@@ -10,6 +11,74 @@ import { get } from 'lodash';
 import { GraphQLClient, gql } from 'graphql-request';
 
 const gqlClient = new GraphQLClient('https://graphql.saros.finance/');
+
+// Security validation helper functions
+const validateAmount = (amount, paramName = 'amount') => {
+  if (typeof amount !== 'number' && typeof amount !== 'string' && !(amount instanceof BN)) {
+    throw new Error(`Invalid ${paramName}: must be a number, string, or BN instance`);
+  }
+  
+  let bnAmount;
+  if (amount instanceof BN) {
+    bnAmount = amount;
+  } else {
+    // Convert to string first to handle large numbers safely
+    const amountStr = String(amount);
+    if (!/^\d+(\.\d+)?$/.test(amountStr)) {
+      throw new Error(`Invalid ${paramName}: must be a positive number`);
+    }
+    // Convert to integer representation for token amounts (typically in smallest units)
+    const numAmount = parseFloat(amountStr);
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+      throw new Error(`Invalid ${paramName}: must be a positive finite number`);
+    }
+    bnAmount = new BN(Math.floor(numAmount).toString());
+  }
+  
+  if (bnAmount.isNeg()) {
+    throw new Error(`Invalid ${paramName}: must be positive`);
+  }
+  
+  if (bnAmount.isZero()) {
+    throw new Error(`Invalid ${paramName}: must be greater than zero`);
+  }
+  
+  return bnAmount;
+};
+
+const validatePublicKey = (address, paramName) => {
+  try {
+    return new PublicKey(address);
+  } catch (e) {
+    throw new Error(`Invalid public key provided for ${paramName}: ${e.message}`);
+  }
+};
+
+const validateDataIntegrity = async (connection, poolData, providedLpAddress, poolAddress) => {
+  try {
+    // Verify that the LP address matches the staking token mint in the pool
+    const stakingTokenMint = poolData.stakingTokenMint;
+    const providedLpKey = validatePublicKey(providedLpAddress, 'lpAddress');
+    
+    if (!stakingTokenMint.equals(providedLpKey)) {
+      throw new Error(
+        `Security Error: LP token address mismatch. ` +
+        `Pool expects ${stakingTokenMint.toBase58()} but received ${providedLpKey.toBase58()}. ` +
+        `The provided data may be compromised.`
+      );
+    }
+    
+    // Additional verification: Check that the pool exists and has the expected structure
+    const poolAccountInfo = await connection.getAccountInfo(poolAddress);
+    if (!poolAccountInfo) {
+      throw new Error(`Security Error: Pool address ${poolAddress.toBase58()} does not exist on-chain`);
+    }
+    
+    return true;
+  } catch (error) {
+    throw new Error(`Data integrity validation failed: ${error.message}`);
+  }
+};
 
 export class SarosFarmService {
   static async stakePool(
@@ -22,16 +91,27 @@ export class SarosFarmService {
     lpAddress
   ) {
     try {
+      // Security validation: Input validation
+      const validatedAmount = validateAmount(amount, 'stake amount');
+      const validatedPoolAddress = validatePublicKey(poolAddress, 'poolAddress');
+      const validatedSarosFarmProgramAddress = validatePublicKey(sarosFarmProgramAddress, 'sarosFarmProgramAddress');
+      
+      // Fetch pool data first for integrity validation
+      const pool = await this.getPoolData(connection, validatedPoolAddress);
+      
+      // Security validation: Data integrity check
+      await validateDataIntegrity(connection, pool, lpAddress, validatedPoolAddress);
+      
       const userStakingTokenAddress =
         await TokenProgramService.findAssociatedTokenAddress(
           payerAccount.publicKey,
           lpAddress
         );
-      const pool = await this.getPoolData(connection, poolAddress);
+      
       const [userPoolAddress, userPoolNonce] = await this.findUserPoolAddress(
         payerAccount.publicKey,
-        poolAddress,
-        sarosFarmProgramAddress
+        validatedPoolAddress,
+        validatedSarosFarmProgramAddress
       );
 
       const transaction = new Transaction();
@@ -56,23 +136,23 @@ export class SarosFarmService {
         const createUserPoolInstruction =
           SarosFarmInstructionService.createUserPoolInstruction(
             payerAccount.publicKey,
-            poolAddress,
+            validatedPoolAddress,
             userPoolAddress,
             userPoolNonce,
-            sarosFarmProgramAddress
+            validatedSarosFarmProgramAddress
           );
         transaction.add(createUserPoolInstruction);
       }
 
       const stakePoolInstruction =
         SarosFarmInstructionService.stakePoolInstruction(
-          poolAddress,
+          validatedPoolAddress,
           pool.stakingTokenAccount,
           payerAccount.publicKey,
           userPoolAddress,
           userStakingTokenAddress,
-          amount,
-          sarosFarmProgramAddress
+          validatedAmount,
+          validatedSarosFarmProgramAddress
         );
 
       transaction.add(stakePoolInstruction);
@@ -159,6 +239,17 @@ export class SarosFarmService {
     isMaxBalance
   ) {
     try {
+      // Security validation: Input validation
+      const validatedAmount = validateAmount(amount, 'unstake amount');
+      const validatedPoolAddress = validatePublicKey(poolAddress, 'poolAddress');
+      const validatedSarosFarmProgramAddress = validatePublicKey(sarosFarmProgramAddress, 'sarosFarmProgramAddress');
+      
+      // Fetch pool data first for integrity validation
+      const pool = await this.getPoolData(connection, validatedPoolAddress);
+      
+      // Security validation: Data integrity check
+      await validateDataIntegrity(connection, pool, lpAddress, validatedPoolAddress);
+      
       const userStakingTokenAddress =
         await TokenProgramService.findAssociatedTokenAddress(
           payerAccount.publicKey,
@@ -167,11 +258,10 @@ export class SarosFarmService {
 
       const transaction = new Transaction();
 
-      const pool = await this.getPoolData(connection, poolAddress);
       const [userPoolAddress] = await this.findUserPoolAddress(
         payerAccount.publicKey,
-        poolAddress,
-        sarosFarmProgramAddress
+        validatedPoolAddress,
+        validatedSarosFarmProgramAddress
       );
 
       await Promise.all(
@@ -191,14 +281,14 @@ export class SarosFarmService {
 
       const unstakePoolInstruction =
         SarosFarmInstructionService.unstakePoolInstruction(
-          poolAddress,
+          validatedPoolAddress,
           pool.authorityAddress,
           pool.stakingTokenAccount,
           payerAccount.publicKey,
           userPoolAddress,
           userStakingTokenAddress,
-          amount,
-          sarosFarmProgramAddress
+          validatedAmount,
+          validatedSarosFarmProgramAddress
         );
 
       transaction.add(unstakePoolInstruction);

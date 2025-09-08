@@ -38,6 +38,46 @@ import {
   isAddressInUse,
 } from '../common';
 
+// Security validation helper functions
+const validateAmount = (amount, paramName = 'amount') => {
+  if (typeof amount !== 'number' && typeof amount !== 'string' && !(amount instanceof BN)) {
+    throw new Error(`Invalid ${paramName}: must be a number, string, or BN instance`);
+  }
+  
+  let numAmount;
+  if (amount instanceof BN) {
+    numAmount = parseFloat(amount.toString());
+  } else {
+    numAmount = parseFloat(amount);
+  }
+  
+  if (!Number.isFinite(numAmount) || numAmount <= 0) {
+    throw new Error(`Invalid ${paramName}: must be a positive finite number`);
+  }
+  
+  if (numAmount < 0) {
+    throw new Error(`Invalid ${paramName}: cannot be negative`);
+  }
+  
+  return numAmount;
+};
+
+const validatePublicKey = (address, paramName) => {
+  try {
+    return new PublicKey(address);
+  } catch (e) {
+    throw new Error(`Invalid public key provided for ${paramName}: ${e.message}`);
+  }
+};
+
+const validateSlippage = (slippage, paramName = 'slippage') => {
+  const numSlippage = parseFloat(slippage);
+  if (!Number.isFinite(numSlippage) || numSlippage < 0 || numSlippage > 100) {
+    throw new Error(`Invalid ${paramName}: must be between 0 and 100`);
+  }
+  return numSlippage;
+};
+
 export const getPoolInfo = async (connection, poolAddress) => {
   const accountInfo = await connection.getAccountInfo(poolAddress);
   if (!accountInfo) return null;
@@ -508,19 +548,34 @@ export const swapSaros = async (
   fromCoinMint,
   toCoinMint
 ) => {
-  const amountIn = convertBalanceToWei(amountFrom);
-  const minimumAmountOut = convertBalanceToWei(minimumAmountTo);
+  // Security validation: Input validation
+  const validatedAmountFrom = validateAmount(amountFrom, 'amountFrom');
+  const validatedMinimumAmountTo = validateAmount(minimumAmountTo, 'minimumAmountTo');
+  const validatedUserTokenSourceAddress = validatePublicKey(userTokenSourceAddress, 'userTokenSourceAddress');
+  const validatedUserTokenDestinationAddress = validatePublicKey(userTokenDestinationAddress, 'userTokenDestinationAddress');
+  const validatedPoolAddress = validatePublicKey(poolAddress, 'poolAddress');
+  const validatedWalletAddress = validatePublicKey(walletAddress, 'walletAddress');
+  const validatedFromCoinMint = validatePublicKey(fromCoinMint, 'fromCoinMint');
+  const validatedToCoinMint = validatePublicKey(toCoinMint, 'toCoinMint');
+  
+  // Validate that from and to mints are different
+  if (validatedFromCoinMint.equals(validatedToCoinMint)) {
+    throw new Error('Security Error: Cannot swap the same token to itself');
+  }
+  
+  const amountIn = convertBalanceToWei(validatedAmountFrom);
+  const minimumAmountOut = convertBalanceToWei(validatedMinimumAmountTo);
   const transaction = await createTransactions(connection, walletAddress);
   const tokenSwapProgramId = SAROS_SWAP_PROGRAM_ADDRESS_V1;
   const owner = await genOwnerSolana(walletAddress);
   const signers = [owner.publicKey];
   const [poolAuthorityAddress] = await findPoolAuthorityAddress(
-    poolAddress,
+    validatedPoolAddress,
     tokenSwapProgramId
   );
-  const poolAccountInfo = await getPoolInfo(connection, poolAddress);
-  let fromMint = fromCoinMint;
-  let toMint = toCoinMint;
+  const poolAccountInfo = await getPoolInfo(connection, validatedPoolAddress);
+  let fromMint = validatedFromCoinMint;
+  let toMint = validatedToCoinMint;
 
   if (fromMint === NATIVE_SOL.mintAddress) {
     fromMint = NATIVE_SOL.mintAddress;
@@ -530,14 +585,14 @@ export const swapSaros = async (
   }
 
   const newFromAccount = await createAssociatedTokenAccountIfNotExist(
-    userTokenSourceAddress.toString(),
-    new PublicKey(walletAddress),
+    validatedUserTokenSourceAddress.toString(),
+    validatedWalletAddress,
     fromMint,
     transaction
   );
   const newToAccount = await createAssociatedTokenAccountIfNotExist(
-    userTokenDestinationAddress.toString(),
-    new PublicKey(walletAddress),
+    validatedUserTokenDestinationAddress.toString(),
+    validatedWalletAddress,
     toMint,
     transaction
   );
@@ -576,7 +631,7 @@ export const swapSaros = async (
 
   const swapInstruction =
     await SarosSwapInstructionService.createSwapInstruction(
-      poolAddress,
+      validatedPoolAddress,
       poolAuthorityAddress,
       owner.publicKey,
       newFromAccount,
@@ -805,21 +860,30 @@ export const getSwapAmountSaros = async (
   slippage,
   poolParams
 ) => {
+  // Security validation: Input validation
+  const validatedFromCoinMint = validatePublicKey(fromCoinMint, 'fromCoinMint');
+  const validatedToCoinMint = validatePublicKey(toCoinMint, 'toCoinMint');
+  const validatedAmount = validateAmount(amount, 'amount');
+  const validatedSlippage = validateSlippage(slippage, 'slippage');
+  
+  // Validate that from and to mints are different
+  if (validatedFromCoinMint.equals(validatedToCoinMint)) {
+    throw new Error('Security Error: Cannot calculate swap for the same token');
+  }
+  
   const { address, tokens } = poolParams;
-  const poolInfo = await getPoolInfo(
-    connection,
-    new PublicKey(address.toString())
-  );
+  const validatedPoolAddress = validatePublicKey(address, 'poolAddress');
+  const poolInfo = await getPoolInfo(connection, validatedPoolAddress);
   const {
     token0Account,
     token1Account,
     tradeFeeDenominator,
     tradeFeeNumerator,
   } = poolInfo;
-  const fromCoinMintClone = cloneDeep(fromCoinMint);
-  const toCoinMintClone = cloneDeep(toCoinMint);
-  const newSlippage = parseFloat(slippage);
-  const newAmount = parseFloat(amount);
+  const fromCoinMintClone = cloneDeep(validatedFromCoinMint.toBase58());
+  const toCoinMintClone = cloneDeep(validatedToCoinMint.toBase58());
+  const newSlippage = validatedSlippage;
+  const newAmount = validatedAmount;
   const accountInfos = await Promise.all([
     connection.getAccountInfo(new PublicKey(token0Account.toString())),
     connection.getAccountInfo(new PublicKey(token1Account.toString())),
