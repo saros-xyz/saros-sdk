@@ -1,362 +1,188 @@
-# SarosSwap
+# Saros AMM SDK
 
-A DeFi Super-Network Built on Solana
+The engine that powers Saros AMM pools on Solana.
 
-# Installation
-
-Use your environment's package manager to install saros-sdk into your project.
+## Installation
 
 ```bash
-yarn add @saros-finance/sdk
-
+pnpm add @saros-finance/saros-sdk
 ```
 
 ```bash
-npm install @saros-finance/sdk
-
+yarn add @saros-finance/saros-sdk
 ```
 
-# Usage
+```bash
+npm install @saros-finance/saros-sdk
+```
 
-```javascript
-import sarosSdk, {
-  getSwapAmountSaros,
-  swapSaros,
-  createPool,
-  getPoolInfo,
-  depositAllTokenTypes,
-  withdrawAllTokenTypes,
-  convertBalanceToWei,
-  getTokenMintInfo,
-  getTokenAccountInfo,
-  getInfoTokenByMint,
-  genConnectionSolana,
-} from '@saros-finance/sdk';
-import { GraphQLClient, gql } from 'graphql-request';
+### Core Components
 
-import BN from 'bn.js';
+- **`SarosAMM`** - Factory class for protocol-level operations (creating pools, discovering pools, fetching pairs)
+- **`SarosAMMPair`** - Pair instance class with operations for a specific pool (quotes, swaps, liquidity ops)
+- **`SarosFarm`** - Unified farm + stake service (LP farms + single-token staking)
+
+## Quick Start
+
+### Initialize the SDK
+
+```typescript
+import { Connection } from '@solana/web3.js';
+import { SarosAMM, MODE } from '@saros-finance/saros-sdk';
+
+const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+
+const sdk = new SarosAMM({
+  mode: MODE.MAINNET, // or MODE.DEVNET
+  connection,
+});
+```
+
+## Getting Pool Metadata
+
+```typescript
 import { PublicKey } from '@solana/web3.js';
 
-const { SarosFarmService, SarosStakeServices } = sarosSdk;
+const pairAddress = new PublicKey('HmQL6eECoaGLWvTxz6cWT3jEsPfjdin2vNVJ1xKiwjXz'); // BONK/SAROS
+const pair = await sdk.getPair(pairAddress);
 
-const TOKEN_PROGRAM_ID = new PublicKey(
-  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
-);
-const SAROS_SWAP_PROGRAM_ADDRESS_V1 = new PublicKey(
-  'SSwapUtytfBdBn1b9NUGG6foMVPtcWgpRU32HToDUZr'
-);
-const SAROS_FARM_ADDRESS = new PublicKey(
-  'SFarmWM5wLFNEw1q5ofqL7CrwBMwdcqQgK6oQuoBGZJ'
-);
+const { tokenX, tokenY, fees, curve } = pair.getPairMetadata();
 
-const FEE_OWNER = 'FDbLZ5DRo61queVRH9LL1mQnsiAoubQEnoCRuPEmH9M8';
-
-const mintAddressUsdt = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
-const mintAddressUsdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const SLIPPAGE = 0.5;
-
-const connection = genConnectionSolana();
-
-const accountSol = '5UrM9csUEDBeBqMZTuuZyHRNhbRW4vQ1MgKJDrKU1U2v'; // owner address
-
-const payerAccount = { publicKey: new PublicKey(accountSol) };
-
-// Pool example on saros C98 to USDC
-
-const USDC_TOKEN = {
-  id: 'usd-coin',
-  mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  symbol: 'usdc',
-  name: 'USD Coin',
-  icon: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
-  decimals: '6',
-  addressSPL: 'FXRiEosEvHnpc3XZY1NS7an2PB1SunnYW1f5zppYhXb3',
-};
-
-const C98_TOKEN = {
-  id: 'coin98',
-  mintAddress: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-  symbol: 'C98',
-  name: 'Coin98',
-  icon: 'https://coin98.s3.ap-southeast-1.amazonaws.com/Coin/c98-512.svg',
-  decimals: '6',
-  addressSPL: 'EKCdCBjfQ6t5FBfDC2zvmr27PgfVVZU37C8LUE4UenKb',
-};
-
-const poolParams = {
-  address: '2wUvdZA8ZsY714Y5wUL9fkFmupJGGwzui2N74zqJWgty',
-  tokens: {
-    C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9: {
-      ...C98_TOKEN,
-    },
-    EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: {
-      ...USDC_TOKEN,
-    },
-  },
-  tokenIds: [
-    'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-    'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  ],
-};
-
-const farmParam = {
-  lpAddress: 'HVUeNVH93PAFwJ67ENJwPWFU9cWcM57HEAmkFLFTcZkj',
-  poolAddress: 'FW9hgAiUsFYpqjHaGCGw4nAvejz4tAp9qU7kFpYr1fQZ',
-  poolLpAddress: '2wUvdZA8ZsY714Y5wUL9fkFmupJGGwzui2N74zqJWgty',
-  rewards: [
-    {
-      address: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-      poolRewardAddress: 'AC3FyChJwuU7EY9h4BqzjcN8CtGD7YRrAbeRdjcqe1AW',
-      rewardPerBlock: 6600000,
-      rewardTokenAccount: 'F6aHSR3ChwCXD67wrX2ZBHMkmmU9Gfm9QQmiTBrKvsmJ',
-      id: 'coin98'
-    },
-  ],
-  token0: 'C98A4nkJXhpVZNAZdHUA95RpTF3T4whtQubL3YobiUX9',
-  token1: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  token0Id: 'coin98',
-  token1Id: 'usd-coin'
-};
-
-const onSwap = async () => {
-  const fromTokenAccount = C98_TOKEN.addressSPL;
-  const toTokenAccount = USDC_TOKEN.addressSPL;
-  const fromMint = C98_TOKEN.mintAddress;
-  const toMint = USDC_TOKEN.mintAddress;
-  const fromAmount = 1;
-  // getSwapAmountSaros to calculate output pool saros
-  const estSwap = await getSwapAmountSaros(
-    connection,
-    fromMint,
-    toMint,
-    fromAmount,
-    SLIPPAGE,
-    poolParams
-  );
-
-  const { amountOutWithSlippage } = estSwap;
-  const result = await swapSaros(
-    connection,
-    fromTokenAccount.toString(),
-    toTokenAccount.toString(),
-    parseFloat(fromAmount),
-    parseFloat(amountOutWithSlippage),
-    null,
-    new PublicKey(poolParams.address),
-    SAROS_SWAP_PROGRAM_ADDRESS_V1,
-    accountSol,
-    fromMint,
-    toMint
-  );
-
-  const { isError } = result;
-  if (isError) {
-    return console.log(`${result.mess}`);
-  }
-  return `Your transaction hash ${result.hash}`;
-};
-
-const onCreatePool = async () => {
-  const token0Mint = USDC_TOKEN.mintAddress;
-  const token1Mint = C98_TOKEN.mintAddress;
-  const token0Account = USDC_TOKEN.addressSPL;
-  const token1Account = C98_TOKEN.addressSPL;
-
-  const isStableCoin =
-    (token0Mint === mintAddressUsdt && token1Mint === mintAddressUsdc) ||
-    (token0Mint === mintAddressUsdc && token1Mint === mintAddressUsdt);
-
-  const curveType = isStableCoin ? 1 : 0;
-  const curveParameter = isStableCoin ? 1 : 0;
-  const convertFromAmount = convertBalanceToWei(1, USDC_TOKEN.decimals);
-  const convertToAmount = convertBalanceToWei(1, C98_TOKEN.decimals);
-
-  const response = await createPool(
-    connection,
-    accountSol,
-    new PublicKey(FEE_OWNER),
-    new PublicKey(token0Mint),
-    new PublicKey(token1Mint),
-    new PublicKey(token0Account),
-    new PublicKey(token1Account),
-    convertFromAmount,
-    convertToAmount,
-    curveType,
-    new BN(curveParameter),
-    TOKEN_PROGRAM_ID,
-    SAROS_SWAP_PROGRAM_ADDRESS_V1
-  );
-
-  const { isError } = response;
-
-  if (isError) {
-    return console.log(`${response.mess}`);
-  }
-
-  return `Your transaction hash ${response.hash}`;
-};
-
-const onAddLiqPool = async () => {
-  const poolAccountInfo = await getPoolInfo(
-    connection,
-    new PublicKey(poolParams.address)
-  );
-
-  const token0Mint = C98_TOKEN.mintAddress;
-  const token1Mint = USDC_TOKEN.mintAddress;
-  const token0Account = C98_TOKEN.addressSPL;
-  const token1Account = USDC_TOKEN.addressSPL;
-  const newPoolLpMintInfo = await getTokenMintInfo(
-    connection,
-    poolAccountInfo.lpTokenMint
-  );
-
-  const lpTokenSupply = newPoolLpMintInfo.supply
-    ? newPoolLpMintInfo.supply.toNumber()
-    : 0;
-
-  const convertFromAmount = convertBalanceToWei(1, USDC_TOKEN.decimals);
-  const newPoolToken0AccountInfo = await getTokenAccountInfo(
-    connection,
-    poolAccountInfo.token0Account
-  );
-
-  const lpTokenAmount =
-    (parseFloat(convertFromAmount) * lpTokenSupply) /
-    newPoolToken0AccountInfo.amount.toNumber();
-
-  const result = await depositAllTokenTypes(
-    connection,
-    accountSol,
-    new PublicKey(accountSol),
-    new PublicKey(token0Account),
-    new PublicKey(token1Account),
-    lpTokenAmount,
-    new PublicKey(poolParams.address),
-    SAROS_SWAP_PROGRAM_ADDRESS_V1,
-    token0Mint,
-    token1Mint,
-    SLIPPAGE
-  );
-
-  const { isError } = result;
-
-  if (isError) {
-    return console.log(`${result.mess}`);
-  }
-
-  return `Your transaction hash ${result.hash}`;
-};
-
-const onRemoveLiqPool = async () => {
-  const poolAccountInfo = await getPoolInfo(
-    connection,
-    new PublicKey(poolParams.address)
-  );
-
-  const lpTokenSupply = poolAccountInfo.supply
-    ? poolAccountInfo.supply.toNumber()
-    : 0;
-
-  const lpTokenMint = poolAccountInfo.lpTokenMint.toString();
-  const newPoolToken0AccountInfo = await getTokenAccountInfo(
-    connection,
-    poolAccountInfo.token0Account
-  );
-
-  const lpTokenAmount =
-    (parseFloat(1) * lpTokenSupply) /
-    newPoolToken0AccountInfo.amount.toNumber();
-
-  const infoLpUser = await getInfoTokenByMint(lpTokenMint, accountSol);
-  const token0Mint = C98_TOKEN.mintAddress;
-  const token1Mint = USDC_TOKEN.mintAddress;
-  const token0Account = C98_TOKEN.addressSPL;
-  const token1Account = USDC_TOKEN.addressSPL;
-  const result = await withdrawAllTokenTypes(
-    connection,
-    accountSol,
-    infoLpUser.pubkey,
-    token0Account,
-    token1Account,
-    lpTokenAmount,
-    new PublicKey(poolParams.address),
-    SAROS_SWAP_PROGRAM_ADDRESS_V1,
-    token0Mint,
-    token1Mint,
-    SLIPPAGE
-  );
-
-  const { isError } = result;
-
-  if (isError) {
-    return console.log(`${result.mess}`);
-  }
-
-  return `Your transaction hash ${result.hash}`;
-};
-
-// Query all Farm on Saros
-const getListFarmSaros = async () => {
-  try {
-    const response = await SarosFarmService.getListPool({page: 1, size: 2})
-    return response
-  } catch(err) {
-    return []
-  }
-}
-
-// Query all Staking on Saros
-const getListStakeSaros = async () => {
-  try {
-    const response = await SarosStakeServices.getListPool({page: 1, size: 2})
-    return response
-  } catch(err) {
-    return []
-  }
-}
-
-// Stake balance into pool on Saros
-const onStakePool = async () => {
-  const hash = await SarosFarmService.stakePool(
-    connection,
-    payerAccount,
-    new PublicKey(farmList.poolAddress),
-    new BN(100),
-    SAROS_FARM_ADDRESS,
-    farmList.rewards,
-    new PublicKey(farmList.lpAddress)
-  );
-  return `Your transaction hash: ${hash}`;
-};
-
-const onUnStakePool = async () => {
-  const hash = await SarosFarmService.unStakePool(
-    connection,
-    payerAccount,
-    new PublicKey(farmList.poolAddress),
-    new PublicKey(farmList.lpAddress)
-    new BN(100),
-    SAROS_FARM_ADDRESS,
-    farmList.rewards,
-    false // Set to true if want to unstake full balance
-  );
-  return `Your transaction hash: ${hash}`;
-};
-
-const onClaimReward = async () => {
-  const poolRewardAddress = farmList.rewards[0].poolRewardAddress
-  const mintAddress = farmList.rewards[0].address
-
-  const hash = await SarosFarmService.claimReward(
-    connection,
-    payerAccount,
-    new PublicKey(poolRewardAddress),
-    new PublicKey(SAROS_FARM_ADDRESS),
-    new PublicKey(mintAddress)
-  )
-  return `Your transaction hash: ${hash}`;
-
-}
-
+console.log({
+  tokenX: tokenX.mint.toBase58(),
+  tokenY: tokenY.mint.toBase58(),
+  decimalsX: tokenX.decimals,
+  decimalsY: tokenY.decimals,
+  reserveX: tokenX.reserve?.toString(),
+  reserveY: tokenY.reserve?.toString(),
+  curve,
+  tradeFeePct: fees.tradeFee,
+});
 ```
+
+## Creating a New Pool
+
+`createPair()` returns a transaction and the required signers; it does not submit anything to the chain.
+
+```typescript
+import { PublicKey } from '@solana/web3.js';
+import { SwapCurveType } from '@saros-finance/saros-sdk';
+
+const { transaction, pairAddress, lpTokenMint, signers } = await sdk.createPair({
+  payer: wallet.publicKey,
+  tokenAMint: new PublicKey('TOKEN_A_MINT_ADDRESS'),
+  tokenBMint: new PublicKey('TOKEN_B_MINT_ADDRESS'),
+  initialTokenAAmount: 1_000_000n, // base units
+  initialTokenBAmount: 1_000_000n, // base units
+  curveType: SwapCurveType.ConstantProduct,
+});
+
+// Sign + send with your wallet adapter plus the additional signers returned.
+// The exact send method depends on your wallet stack.
+// const sig = await connection.sendTransaction(transaction, [walletAdapter, ...signers]);
+// await connection.confirmTransaction(sig, 'confirmed');
+
+console.log(`Pool created: ${pairAddress.toBase58()}`);
+console.log(`LP mint: ${lpTokenMint.toBase58()}`);
+```
+
+## Swapping Tokens
+
+### Get a Quote
+
+```typescript
+const quote = await pair.getQuote({
+  amount: 1_000_000n, // base units
+  swapForY: true, // true = X→Y, false = Y→X
+  slippage: 1, // 1% slippage tolerance
+});
+
+console.log({
+  amountIn: quote.amountIn,
+  amountOut: quote.amountOut,
+  minAmountOut: quote.minAmountOut,
+  priceImpact: quote.priceImpact,
+});
+```
+
+### Execute Swap
+
+```typescript
+const swapTx = await pair.swap({
+  payer: wallet.publicKey,
+  amount: quote.amountIn,
+  minAmountOut: quote.minAmountOut,
+  swapForY: true,
+});
+
+// const sig = await connection.sendTransaction(swapTx, [walletAdapter]);
+// await connection.confirmTransaction(sig, 'confirmed');
+```
+
+## Providing Liquidity
+
+```typescript
+const addTx = await pair.addLiquidity({
+  payer: wallet.publicKey,
+  poolTokenAmount: 1_000_000_000n, // desired LP tokens (base units)
+  maximumTokenA: 10_000_000n,
+  maximumTokenB: 10_000_000n,
+});
+
+// const sig = await connection.sendTransaction(addTx, [walletAdapter]);
+// await connection.confirmTransaction(sig, 'confirmed');
+```
+
+## Removing Liquidity
+
+```typescript
+const removeTx = await pair.removeLiquidity({
+  payer: wallet.publicKey,
+  poolTokenAmount: 1_000_000_000n, // LP tokens to burn (base units)
+  minimumTokenA: 1n,
+  minimumTokenB: 1n,
+});
+
+// const sig = await connection.sendTransaction(removeTx, [walletAdapter]);
+// await connection.confirmTransaction(sig, 'confirmed');
+```
+
+## Pool Discovery
+
+```typescript
+import { PublicKey } from '@solana/web3.js';
+
+// Get all pool addresses
+const allPools = await sdk.getAllPairAddresses();
+
+// Find pools for a token
+const sarosPools = await sdk.findPairs(new PublicKey('SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL'));
+
+// Find pools for a token pair
+const bonkSarosPools = await sdk.findPairs(
+  new PublicKey('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'), // BONK
+  new PublicKey('SarosY6Vscao718M4A778z4CGtvcwcGef5M9MEH1LGL') // SAROS
+);
+
+// Fetch multiple pairs at once
+const pairs = await sdk.getPairs([new PublicKey('PAIR_1'), new PublicKey('PAIR_2')]);
+```
+
+## Farming / Staking
+
+```typescript
+import { PublicKey } from '@solana/web3.js';
+import { SarosFarm } from '@saros-finance/saros-sdk';
+
+const farm = new SarosFarm({ mode: MODE.MAINNET, connection }, new PublicKey('FARM_POOL_ADDRESS'), 'farm');
+await farm.refreshState();
+
+const stakeTx = await farm.stake({
+  payer: wallet.publicKey,
+  amount: 1_000_000n, // base units
+});
+```
+
+## Additional Resources
+
+[💬 Join the Saros Dev Station (Telegram)](https://t.me/+mWrfsbbd3Q42YzYx)
